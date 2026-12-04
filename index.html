@@ -614,6 +614,8 @@ document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g
 var DIAL = { el:$('dial'), bar:$('bar'), r:0, btn:[...document.querySelectorAll('#dial button')] };
 DIAL.step = 360/DIAL.btn.length;
 DIAL.btn.forEach((b,i)=>b.style.setProperty('--a',(i*DIAL.step)+'deg'));
+// Piccola vibrazione (solo sui telefoni che la supportano: Android sì, iPhone no)
+function buzz(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms) }catch(e){} }
 function dialSet(r){ DIAL.r=r; DIAL.bar.style.setProperty('--r',r+'deg') }
 function dialIdx(r){ const n=DIAL.btn.length; return ((Math.round(-r/DIAL.step)%n)+n)%n }
 function dialTo(v){
@@ -626,25 +628,26 @@ function dialTo(v){
 (()=>{
   let start=null, moved=false;
   const ang=e=>{const q=DIAL.el.getBoundingClientRect();return Math.atan2(e.clientY-(q.top+q.height/2),e.clientX-(q.left+q.width/2))*180/Math.PI};
-  DIAL.el.addEventListener('pointerdown',e=>{start={a:ang(e),r:DIAL.r,x:e.clientX,y:e.clientY,id:e.pointerId};moved=false});
+  DIAL.el.addEventListener('pointerdown',e=>{start={a:ang(e),r:DIAL.r,x:e.clientX,y:e.clientY,id:e.pointerId,last:dialIdx(DIAL.r)};moved=false});
   DIAL.el.addEventListener('pointermove',e=>{
     if(!start||e.pointerId!==start.id) return;
     if(!moved && Math.hypot(e.clientX-start.x,e.clientY-start.y)<8) return;
     if(!moved){ moved=true; DIAL.el.classList.add('drag'); try{DIAL.el.setPointerCapture(e.pointerId)}catch(_){} }
     let d=ang(e)-start.a; d=((d+540)%360)-180; dialSet(start.r+d); start.a=ang(e); start.r=DIAL.r;
+    const i=dialIdx(DIAL.r); if(i!==start.last){ start.last=i; buzz(12) } // "tic" a ogni faccenda che passa sotto la freccia
   });
   const end=e=>{
     if(!start) return; start=null;
     if(!moved) return;
     DIAL.el.classList.remove('drag');
-    show(DIAL.btn[dialIdx(DIAL.r)].dataset.go);
+    buzz(30); show(DIAL.btn[dialIdx(DIAL.r)].dataset.go); // "clic" quando la sezione si apre
   };
   DIAL.el.addEventListener('pointerup',end); DIAL.el.addEventListener('pointercancel',end);
   // Dopo un trascinamento non deve partire anche il "tocco" sulla voce
-  DIAL.el.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true);
+  DIAL.el.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false;return} const t=e.target.closest('button'); if(t && t.getAttribute('aria-current')!=='true') buzz(20)},true);
   // Rotella del mouse e frecce della tastiera
   let wt=0;
-  DIAL.el.addEventListener('wheel',e=>{e.preventDefault();const now=Date.now();if(now-wt<250)return;wt=now;const i=dialIdx(DIAL.r)+(e.deltaY>0||e.deltaX>0?1:-1);show(DIAL.btn[(i+DIAL.btn.length)%DIAL.btn.length].dataset.go)},{passive:false});
+  DIAL.el.addEventListener('wheel',e=>{e.preventDefault();const now=Date.now();if(now-wt<250)return;wt=now;buzz(12);const i=dialIdx(DIAL.r)+(e.deltaY>0||e.deltaX>0?1:-1);show(DIAL.btn[(i+DIAL.btn.length)%DIAL.btn.length].dataset.go)},{passive:false});
   DIAL.el.addEventListener('keydown',e=>{const k={ArrowRight:1,ArrowLeft:-1}[e.key];if(!k)return;e.preventDefault();const n=DIAL.btn.length,i=(dialIdx(DIAL.r)+k+n)%n;show(DIAL.btn[i].dataset.go);DIAL.btn[i].focus()});
 })();
 $('topProfile').onclick=()=>show('profile');
