@@ -83,6 +83,7 @@ nav.bar .hub{position:absolute;left:50%;top:100px;width:100px;height:100px;margi
 nav.bar .hub small{display:block;font-weight:600;opacity:.8;font-size:11px}
 nav.bar::after{content:"";position:absolute;left:50%;top:-2px;margin-left:-9px;border:9px solid transparent;border-top:11px solid var(--yel);pointer-events:none}
 @media (prefers-reduced-motion:reduce){nav.bar .dial,nav.bar button{transition:none}}
+.fbOnly[hidden]{display:none!important}
 .toast{position:fixed;left:50%;bottom:170px;z-index:30;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none}
 .toast.on{opacity:1}
 .bal{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
@@ -213,8 +214,14 @@ details.fold:not(.card){margin-top:12px;border-top:1px solid var(--line);padding
   <!-- REGISTRAZIONE -->
   <section class="view" id="v-register">
     <h2>Crea il tuo profilo</h2>
-    <p class="note">Il tuo profilo è collegato al tuo account Claude: non serve inventare una password.</p>
+    <p class="note" id="rNote">Il tuo profilo è collegato al tuo account Claude: non serve inventare una password.</p>
     <form id="fReg" class="card" novalidate>
+      <div class="fbOnly" id="rAcc" hidden>
+        <label for="rEmail">Email</label>
+        <input id="rEmail" type="email" autocomplete="email" maxlength="120" required>
+        <label for="rPass">Password <small>(almeno 6 caratteri)</small></label>
+        <input id="rPass" type="password" autocomplete="new-password" minlength="6" maxlength="100" required>
+      </div>
       <div class="avset">
         <div class="av big" id="rAv" aria-hidden="true">?</div>
         <div>
@@ -245,9 +252,16 @@ details.fold:not(.card){margin-top:12px;border-top:1px solid var(--line);padding
   <section class="view" id="v-login">
     <h2>Bentornato</h2>
     <div class="card">
-      <p>Accedi con l'account Claude con cui stai guardando questa pagina.</p>
+      <p id="lNote">Accedi con l'account Claude con cui stai guardando questa pagina.</p>
+      <form id="fLog" class="fbOnly" hidden novalidate onsubmit="return false">
+        <label for="lEmail">Email</label>
+        <input id="lEmail" type="email" autocomplete="email" maxlength="120">
+        <label for="lPass">Password</label>
+        <input id="lPass" type="password" autocomplete="current-password" maxlength="100">
+      </form>
       <p class="err" id="lErr" role="alert"></p>
       <button class="pri" id="bLogin">Accedi</button>
+      <button class="link fbOnly" id="bForgot" type="button" hidden>Ho dimenticato la password</button>
       <button class="link" data-go="welcome">Indietro</button>
     </div>
   </section>
@@ -479,6 +493,14 @@ details.fold:not(.card){margin-top:12px;border-top:1px solid var(--line);padding
       <button class="sec" id="bLeave" style="margin-top:0">Lascia la casa</button>
       <button class="sec" id="bLogout">Esci</button>
     </div>
+    <div class="card">
+      <h3>Ricomincia da capo</h3>
+      <p class="note">Elimina il tuo profilo e il tuo accesso: potrai registrarti di nuovo. Le spese e i turni della casa restano agli altri coinquilini.</p>
+      <label for="dPass" class="fbOnly" id="dPassL" hidden>Scrivi la tua password per confermare</label>
+      <input id="dPass" type="password" autocomplete="current-password" class="fbOnly" hidden maxlength="100">
+      <p class="err" id="dErr" role="alert"></p>
+      <button class="sec" id="bDel" style="color:var(--err)">Elimina il mio profilo</button>
+    </div>
   </section>
 
   <p id="offline" class="card note" hidden>Modalità prova: i dati restano solo in questo browser e non si condividono con i coinquilini. Per usare l'app insieme agli altri, aprila dal link su claude.ai.</p>
@@ -508,11 +530,13 @@ details.fold:not(.card){margin-top:12px;border-top:1px solid var(--line);padding
 </div>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="firebase-config.js" onerror="void 0"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
 const COLORS = ['#1f8a80','#1c4f63','#2f7d4f','#7a4cc2','#d4870a','#c2357a','#2b6cb0','#5b5f63'];
 let P = {}, AVVISI = [], REGOLE = [], LISTA = [], daLista = [], FATTI = [], BOL = [], SPESE = [], sample = null;
+let MODE = 'claude', AUTH = null;
 let db = null, uid = null, me = null, casa = null, unsubCasa = null, memIds = '';
 
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2000)}
@@ -669,6 +693,7 @@ async function renderCasa(){
   if(key===memIds && $('hMem').children.length) return;
   memIds = key;
   const profs = await Promise.all(ids.map(id=>db.doc('profili/'+id).get().then(s=>s.exists?s.data():null).catch(()=>null)));
+  if(!casa){ memIds=''; return } // nel frattempo si è usciti dalla casa
   ids.forEach((id,i)=>P[id]=profs[i]||{});
   const box = $('hMem'); box.textContent='';
   ids.forEach((id,i)=>{
@@ -699,18 +724,58 @@ $('fReg').addEventListener('submit',async e=>{
   if(p.tel && !/^[+0-9 ]{6,20}$/.test(p.tel)) return err.textContent='Il telefono può contenere solo numeri, spazi e +.';
   if(!$('rOk').checked) return err.textContent='Per continuare devi accettare la condizione sulla visibilità.';
   if(!db) return err.textContent='Salvataggio non disponibile in questa vista.';
+  if(MODE==='fb'){
+    if(AUTH.currentUser) uid=AUTH.currentUser.uid; // accesso già creato, manca solo il profilo
+    else {
+      const em=$('rEmail').value.trim(), pw=$('rPass').value;
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return err.textContent='Scrivi una email valida.';
+      if(pw.length<6) return err.textContent='La password deve avere almeno 6 caratteri.';
+      try{ uid=(await AUTH.createUserWithEmailAndPassword(em,pw)).user.uid }catch(x){ return err.textContent=fbErr(x) }
+    }
+  }
   if(await readProfile().catch(()=>null)) return err.textContent='Hai già un profilo: usa "Accedi".';
-  try{ await db.doc('profili/'+uid).set(p); me=p; session(false); toast('Profilo creato'); enter() }
-  catch(x){ err.textContent = x&&x.code==='invalid_argument' ? 'Non hai i permessi per scrivere: chiedi al proprietario di condividerti la pagina come Collaboratore.' : 'Errore di salvataggio, riprova.' }
+  try{ await db.doc('profili/'+uid).set(p); me=p; session(false); $('rPass').value=''; toast('Profilo creato'); enter() }
+  catch(x){ err.textContent = x&&(x.code==='invalid_argument'||x.code==='permission-denied') ? (MODE==='fb'?'Il database non permette di salvare: controlla le regole di Firestore.':'Non hai i permessi per scrivere: chiedi al proprietario di condividerti la pagina come Collaboratore.') : 'Errore di salvataggio, riprova.' }
 });
 
 $('bLogin').onclick=async()=>{
   const err=$('lErr'); err.textContent='';
   if(!db) return err.textContent='Accesso non disponibile in questa vista.';
+  if(MODE==='fb'){
+    const em=$('lEmail').value.trim(), pw=$('lPass').value;
+    if(!em||!pw) return err.textContent='Scrivi email e password.';
+    try{ uid=(await AUTH.signInWithEmailAndPassword(em,pw)).user.uid; $('lPass').value='' }catch(x){ return err.textContent=fbErr(x) }
+  }
   const p = await readProfile().catch(()=>null);
-  if(!p) return err.textContent='Non trovo un profilo per questo account: registrati prima.';
+  if(!p){
+    if(MODE==='fb'){ fbUi(); show('register'); $('rErr').textContent='Il tuo accesso esiste ma manca il profilo: completalo qui sotto.'; return }
+    return err.textContent='Non trovo un profilo per questo account: registrati prima.';
+  }
   me=p; session(false); toast('Bentornato, '+p.nick); enter();
 };
+$('bForgot').onclick=async()=>{
+  const err=$('lErr'), em=$('lEmail').value.trim(); err.textContent='';
+  if(!em) return err.textContent='Scrivi prima la tua email qui sopra.';
+  try{ await AUTH.sendPasswordResetEmail(em); toast('Controlla la posta: ti ho mandato il link') }catch(x){ err.textContent=fbErr(x) }
+};
+function fbErr(x){
+  const c=(x&&x.code)||'';
+  return ({'auth/email-already-in-use':'Questa email è già registrata: usa "Accedi".','auth/invalid-email':'Email non valida.',
+    'auth/weak-password':'Password troppo debole: almeno 6 caratteri.','auth/invalid-credential':'Email o password sbagliate.',
+    'auth/invalid-login-credentials':'Email o password sbagliate.','auth/wrong-password':'Password sbagliata.','auth/user-not-found':'Nessun account con questa email.',
+    'auth/missing-password':'Scrivi la password.','auth/too-many-requests':'Troppi tentativi: riprova tra qualche minuto.',
+    'auth/network-request-failed':'Nessuna connessione a internet.','auth/operation-not-allowed':'L\'accesso con email non è attivo nel progetto Firebase.',
+    'auth/requires-recent-login':'Per sicurezza esci, rientra e riprova.'})[c] || 'Qualcosa non ha funzionato ('+(c||'errore')+'), riprova.';
+}
+function fbUi(){
+  const loggedNoProfile = MODE==='fb' && AUTH && AUTH.currentUser;
+  document.querySelectorAll('.fbOnly').forEach(e=>e.hidden = MODE!=='fb');
+  if(MODE==='fb'){
+    $('rAcc').hidden = !!loggedNoProfile;
+    $('rNote').textContent = loggedNoProfile ? 'Ultimo passo: completa il tuo profilo.' : 'Crea il tuo accesso con email e password, poi completa il profilo.';
+    $('lNote').textContent = 'Accedi con la tua email e la tua password.';
+  }
+}
 
 $('fCreate').addEventListener('submit',async e=>{
   e.preventDefault(); const err=$('cErr'); err.textContent='';
@@ -1567,7 +1632,27 @@ $('bLista').onclick=()=>{
   $('sImp').focus();
 };
 
-$('bLogout').onclick=()=>{ if(unsubCasa) unsubCasa(); unsubCasa=null; casa=null; me=null; memIds=''; session(true); show('welcome') };
+$('bLogout').onclick=()=>{ if(unsubCasa) unsubCasa(); unsubCasa=null; casa=null; me=null; memIds=''; session(true); if(MODE==='fb') AUTH.signOut().catch(()=>{}).then(fbUi); show('welcome') };
+$('bDel').onclick=async()=>{
+  const b=$('bDel'), err=$('dErr'); err.textContent='';
+  if(b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Tocca di nuovo per eliminare tutto'; if(MODE==='fb') $('dPass').focus(); return }
+  try{
+    if(MODE==='fb'){
+      const u=AUTH.currentUser, pw=$('dPass').value;
+      if(!pw) return err.textContent='Scrivi la tua password per confermare.';
+      try{ await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,pw)) }catch(x){ return err.textContent=fbErr(x) }
+    }
+    if(casa){ const s=await db.doc('case/'+casa.code).get(); if(s.exists) await db.doc('case/'+casa.code).update({membri:(s.data().membri||[]).filter(x=>x!==uid)}) }
+    if(unsubCasa) unsubCasa(); unsubCasa=null; casa=null;
+    await db.doc('data/users/'+uid+'/stato').delete().catch(()=>{});
+    await db.doc('profili/'+uid).delete();
+    if(MODE==='fb') await AUTH.currentUser.delete();
+    if(MODE==='local'){ try{ localStorage.removeItem('cq-db'); localStorage.removeItem('cq-vista') }catch(e){} db=localDb() }
+    me=null; memIds=''; b.dataset.sure=''; b.textContent='Elimina il mio profilo'; $('dPass').value='';
+    if(MODE==='fb') fbUi();
+    toast('Profilo eliminato: puoi registrarti di nuovo'); show('welcome');
+  }catch(x){ err.textContent = MODE==='fb' ? fbErr(x) : 'Non sono riuscito a eliminare il profilo, riprova.' }
+};
 
 /* Modalità locale: se l'app non è aperta su claude.ai, i dati si salvano solo in questo browser. */
 function localDb(){
@@ -1602,14 +1687,48 @@ function localDb(){
   return {doc,collection:c=>coll(c)};
 }
 
+/* ---------- FIREBASE: database condiviso e accessi con email e password ---------- */
+function loadJs(src){ return new Promise((ok,ko)=>{ const e=document.createElement('script'); e.src=src; e.onload=ok; e.onerror=ko; document.head.append(e) }) }
+async function fbStart(){
+  const V='https://www.gstatic.com/firebasejs/10.14.1/';
+  await loadJs(V+'firebase-app-compat.js');
+  await Promise.all([loadJs(V+'firebase-auth-compat.js'), loadJs(V+'firebase-firestore-compat.js')]);
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  const fs=firebase.firestore();
+  fs.settings({ignoreUndefinedProperties:true, merge:true});
+  try{ await fs.enablePersistence({synchronizeTabs:true}) }catch(e){} // funziona anche senza internet
+  AUTH=firebase.auth();
+  const user=await new Promise(ok=>{ const off=AUTH.onAuthStateChanged(u=>{ off(); ok(u) }) });
+  return {db:fbDb(fs), user};
+}
+// Adatta Firestore all'interfaccia usata dall'app (update unisce gli oggetti annidati, come nella versione locale)
+function fbDb(fs){
+  const flat=d=>{ const o={}; for(const k in d){ const v=d[k]; if(v && typeof v==='object' && !Array.isArray(v) && Object.keys(v).length){ for(const j in v) o[k+'.'+j]=v[j] } else o[k]=v } return o };
+  const D=r=>({id:r.id, path:r.path, get:()=>r.get(), set:(d,o)=>o?r.set(d,o):r.set(d), update:d=>r.update(flat(d)), delete:()=>r.delete(),
+    onSnapshot:(...a)=>r.onSnapshot(...a), collection:c=>Q(r.collection(c))});
+  const Q=q=>({path:q.path, doc:id=>D(id?q.doc(id):q.doc()), add:async d=>D(await q.add(d)), orderBy:(f,o)=>Q(o?q.orderBy(f,o):q.orderBy(f)),
+    limit:n=>Q(q.limit(n)), where:(...a)=>Q(q.where(...a)), get:()=>q.get(), onSnapshot:(...a)=>q.onSnapshot(...a)});
+  return {doc:p=>D(fs.doc(p)), collection:c=>Q(fs.collection(c))};
+}
+
 (async()=>{
   const timer=setTimeout(()=>{$('loading').hidden=true;if(!document.querySelector('.view.on'))show('welcome')},10000);
   const C = window.claude;
+  const cfg = window.FIREBASE_CONFIG;
+  const fb = !C && cfg && cfg.apiKey && cfg.projectId ? await fbStart().catch(e=>{ console.error('Firebase non disponibile',e); return null }) : null;
+  if(fb){
+    MODE='fb'; db=fb.db; uid=fb.user ? fb.user.uid : null;
+    clearTimeout(timer); $('loading').hidden=true; fbUi();
+    try{ me = uid ? await readProfile() : null }catch(e){ me=null }
+    if(me) enter(); else if(uid){ show('register') } else show('welcome');
+    return;
+  }
   const [d,u] = C ? await Promise.all([C.use('db'),C.use('user')]).catch(()=>[null,null]) : [null,null];
   db=d; uid = u ? await u.id() : null;
   if(C) C.use('sample').then(async s=>{ try{ if(s && (await s.limits()).images) sample=s }catch(e){} }).catch(()=>{});
   clearTimeout(timer); $('loading').hidden=true;
-  if(!db||!uid){ db=localDb(); uid='locale'; $('offline').hidden=false }
+  if(!db||!uid){ db=localDb(); uid='locale'; MODE='local'; $('offline').hidden=false }
+  fbUi();
   try{ me = session() ? null : await readProfile() }catch(e){ me=null }
   if(me) enter(); else show('welcome');
 })();

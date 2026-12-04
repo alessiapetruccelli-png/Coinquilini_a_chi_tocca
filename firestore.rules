@@ -1,0 +1,50 @@
+rules_version = '2';
+// Regole di sicurezza del database di "Coinquilini: a chi tocca?"
+// Da incollare in Console Firebase → Firestore Database → Regole → Pubblica.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function loggato() { return request.auth != null; }
+    function io() { return request.auth.uid; }
+    function membro(code) {
+      return loggato() && io() in get(/databases/$(database)/documents/case/$(code)).data.membri;
+    }
+
+    // Profili: li vedono tutti gli utenti registrati (servono ai coinquilini), li modifica solo il proprietario
+    match /profili/{uid} {
+      allow read: if loggato();
+      allow create, update, delete: if loggato() && io() == uid;
+    }
+
+    // In quale casa sta ciascuno: lo vede e lo cambia solo il diretto interessato
+    match /data/users/{uid}/{doc} {
+      allow read, write: if loggato() && io() == uid;
+    }
+
+    // Case
+    match /case/{code} {
+      // Chi conosce il codice può leggere la casa (serve per entrare). Elencare tutte le case non è permesso.
+      allow get: if loggato();
+      allow list: if false;
+      allow create: if loggato()
+        && request.resource.data.creatore == io()
+        && request.resource.data.membri == [io()];
+      // I membri possono modificare la casa (turni, uscire, ecc.)
+      allow update: if loggato() && io() in resource.data.membri
+        && request.resource.data.membri.size() <= 12;
+      // Chi non è membro può solo aggiungere se stesso all'elenco (entrare col codice)
+      allow update: if loggato() && !(io() in resource.data.membri)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['membri'])
+        && request.resource.data.membri.hasAll(resource.data.membri)
+        && request.resource.data.membri.size() == resource.data.membri.size() + 1
+        && io() in request.resource.data.membri
+        && request.resource.data.membri.size() <= 12;
+      allow delete: if false;
+
+      // Spese, bollette, turni fatti, lista della spesa, bacheca, regole: solo i coinquilini
+      match /{sezione}/{id} {
+        allow read, write: if membro(code);
+      }
+    }
+  }
+}
