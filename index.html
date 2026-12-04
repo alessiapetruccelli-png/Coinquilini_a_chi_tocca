@@ -35,7 +35,7 @@ h1{font-size:clamp(32px,7vw,46px);font-weight:800}h2{font-size:26px;font-weight:
 .top button{position:absolute;right:max(3vw,10px);top:50%;transform:translateY(-50%)}
 .top #bTheme{right:auto;left:max(3vw,10px);width:46px;padding:0;font-size:22px}
 .top button{background:rgba(255,255,255,.18);color:#fff;border:0}
-main{max-width:520px;margin:0 auto;padding:24px 16px 110px}
+main{max-width:520px;margin:0 auto;padding:24px 16px 180px}
 .view{display:none}.view.on{display:block}
 .hero{background:var(--red);color:#fff;margin:0 0 24px;border-radius:20px;padding:28px 20px 0;overflow:hidden}
 .hero p{max-width:34ch;opacity:.95;margin:0 0 8px}
@@ -69,11 +69,21 @@ button{font:700 16px/1 "Nunito Sans",sans-serif;min-height:46px;padding:0 18px;b
 .tag{display:inline-block;background:var(--yel);color:#1c2326;font-weight:700;font-size:13px;border-radius:99px;padding:2px 10px}
 .soon{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .soon div{border:1.5px dashed var(--line);border-radius:14px;padding:14px;color:var(--mute);font-weight:700}
-nav.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:none;justify-content:center;gap:6px;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
-nav.bar.on{display:flex}
-nav.bar button{background:none;color:var(--mute);flex:0 1 110px;font-size:13px;padding:0 4px}
-nav.bar button[aria-current=true]{color:var(--red)}
-.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none}
+/* Menu a mezza luna: una ruota di cui si vede solo la metà superiore; si gira col dito */
+nav.bar{position:fixed;left:50%;bottom:0;width:300px;height:calc(150px + env(safe-area-inset-bottom));margin-left:-150px;display:none;pointer-events:none;z-index:20;--r:0deg}
+nav.bar.on{display:block}
+nav.bar .dial{position:absolute;left:0;top:0;width:300px;height:300px;border-radius:50%;background:var(--card);border:1px solid var(--line);box-shadow:0 -6px 24px rgb(0 0 0/.12);pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;transform:rotate(var(--r));transition:transform .4s cubic-bezier(.2,.8,.3,1.15)}
+nav.bar .dial::before{content:"";position:absolute;inset:52px;border-radius:50%;border:2px dashed var(--line)}
+nav.bar button{position:absolute;left:50%;top:50%;width:84px;height:62px;margin:-31px 0 0 -42px;background:none;color:var(--mute);font-size:12px;line-height:1.1;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:16px;transform:rotate(var(--a)) translateY(-112px) rotate(calc(-1*var(--a) - var(--r)));transition:transform .4s cubic-bezier(.2,.8,.3,1.15),color .2s}
+nav.bar button::before{content:attr(data-ico);font-size:22px;line-height:1;transition:transform .2s}
+nav.bar button[aria-current=true]{color:var(--red);font-weight:800}
+nav.bar button[aria-current=true]::before{transform:scale(1.3)}
+nav.bar .dial.drag,nav.bar .dial.drag button{transition:none}
+nav.bar .hub{position:absolute;left:50%;top:100px;width:100px;height:100px;margin-left:-50px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:start center;padding-top:9px;font-size:12px;font-weight:800;text-align:center;pointer-events:none;box-shadow:0 0 0 6px var(--card)}
+nav.bar .hub small{display:block;font-weight:600;opacity:.8;font-size:11px}
+nav.bar::after{content:"";position:absolute;left:50%;top:-2px;margin-left:-9px;border:9px solid transparent;border-top:11px solid var(--yel);pointer-events:none}
+@media (prefers-reduced-motion:reduce){nav.bar .dial,nav.bar button{transition:none}}
+.toast{position:fixed;left:50%;bottom:170px;z-index:30;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none}
 .toast.on{opacity:1}
 .bal{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
 .big{font:700 clamp(30px,8vw,40px) Fredoka,Outfit;white-space:nowrap}
@@ -473,7 +483,7 @@ details.fold:not(.card){margin-top:12px;border-top:1px solid var(--line);padding
 
   <p id="offline" class="card note" hidden>Modalità prova: i dati restano solo in questo browser e non si condividono con i coinquilini. Per usare l'app insieme agli altri, aprila dal link su claude.ai.</p>
 </main>
-<nav class="bar" id="bar"><button data-go="home">Casa</button><button data-go="spese">Spese</button><button data-go="bollette">Bollette</button><button data-go="turni">Turni</button><button data-go="lista">Lista</button><button data-go="bacheca">Bacheca</button></nav>
+<nav class="bar" id="bar" aria-label="Sezioni: gira la mezza luna"><div class="dial" id="dial"><button data-go="home" data-ico="🏠">Casa</button><button data-go="spese" data-ico="💶">Spese</button><button data-go="bollette" data-ico="💡">Bollette</button><button data-go="turni" data-ico="🧹">Turni</button><button data-go="lista" data-ico="🛒">Lista</button><button data-go="bacheca" data-ico="📌">Bacheca</button></div><div class="hub" id="hub" aria-hidden="true"><span><span id="hubT">Casa</span><small>⟲ gira ⟳</small></span></div></nav>
 <canvas id="confetti" aria-hidden="true"></canvas>
 <div class="premio" id="premio" role="dialog" aria-modal="true" aria-labelledby="prT" hidden>
   <div class="prBox">
@@ -513,6 +523,7 @@ function show(v){
   $('bar').classList.toggle('on',inside && !!casa);
   $('topProfile').hidden = !me || v==='profile' || v==='welcome' || v==='register' || v==='login';
   document.querySelectorAll('nav.bar button').forEach(b=>b.setAttribute('aria-current',b.dataset.go===v));
+  dialTo(v);
   if(v==='profile') fillProfile();
   if(v==='esporta') anteprimaEsporta();
   window.scrollTo(0,0);
@@ -575,6 +586,43 @@ function hashCode(){const m=location.hash.match(/^#casa-([A-Z0-9]{6})$/);return 
 
 setTimeout(()=>{ colorPicker($('rCols'),'rc','casa'); anteprima('r') },0);
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)show(g.dataset.go)});
+// Mezza luna: si trascina col dito (o col mouse) per ruotarla; la voce che finisce in alto si apre
+var DIAL = { el:$('dial'), bar:$('bar'), r:0, btn:[...document.querySelectorAll('#dial button')] };
+DIAL.step = 360/DIAL.btn.length;
+DIAL.btn.forEach((b,i)=>b.style.setProperty('--a',(i*DIAL.step)+'deg'));
+function dialSet(r){ DIAL.r=r; DIAL.bar.style.setProperty('--r',r+'deg') }
+function dialIdx(r){ const n=DIAL.btn.length; return ((Math.round(-r/DIAL.step)%n)+n)%n }
+function dialTo(v){
+  if(!DIAL) return;
+  const i=DIAL.btn.findIndex(b=>b.dataset.go===v);
+  if(i<0) return;
+  const t=-i*DIAL.step; dialSet(t+360*Math.round((DIAL.r-t)/360));
+  $('hubT').textContent=DIAL.btn[i].textContent.replace(/\s*\(.*\)$/,'');
+}
+(()=>{
+  let start=null, moved=false;
+  const ang=e=>{const q=DIAL.el.getBoundingClientRect();return Math.atan2(e.clientY-(q.top+q.height/2),e.clientX-(q.left+q.width/2))*180/Math.PI};
+  DIAL.el.addEventListener('pointerdown',e=>{start={a:ang(e),r:DIAL.r,x:e.clientX,y:e.clientY,id:e.pointerId};moved=false});
+  DIAL.el.addEventListener('pointermove',e=>{
+    if(!start||e.pointerId!==start.id) return;
+    if(!moved && Math.hypot(e.clientX-start.x,e.clientY-start.y)<8) return;
+    if(!moved){ moved=true; DIAL.el.classList.add('drag'); try{DIAL.el.setPointerCapture(e.pointerId)}catch(_){} }
+    let d=ang(e)-start.a; d=((d+540)%360)-180; dialSet(start.r+d); start.a=ang(e); start.r=DIAL.r;
+  });
+  const end=e=>{
+    if(!start) return; start=null;
+    if(!moved) return;
+    DIAL.el.classList.remove('drag');
+    show(DIAL.btn[dialIdx(DIAL.r)].dataset.go);
+  };
+  DIAL.el.addEventListener('pointerup',end); DIAL.el.addEventListener('pointercancel',end);
+  // Dopo un trascinamento non deve partire anche il "tocco" sulla voce
+  DIAL.el.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true);
+  // Rotella del mouse e frecce della tastiera
+  let wt=0;
+  DIAL.el.addEventListener('wheel',e=>{e.preventDefault();const now=Date.now();if(now-wt<250)return;wt=now;const i=dialIdx(DIAL.r)+(e.deltaY>0||e.deltaX>0?1:-1);show(DIAL.btn[(i+DIAL.btn.length)%DIAL.btn.length].dataset.go)},{passive:false});
+  DIAL.el.addEventListener('keydown',e=>{const k={ArrowRight:1,ArrowLeft:-1}[e.key];if(!k)return;e.preventDefault();const n=DIAL.btn.length,i=(dialIdx(DIAL.r)+k+n)%n;show(DIAL.btn[i].dataset.go);DIAL.btn[i].focus()});
+})();
 $('topProfile').onclick=()=>show('profile');
 function tema(t){ const r=document.documentElement; const vis = r.dataset.theme; const scuro = t ? t==='dark' : vis ? vis==='dark' : matchMedia('(prefers-color-scheme: dark)').matches; if(t) r.dataset.tema = t; else delete r.dataset.tema; document.getElementById('bTheme').textContent = scuro?'☀️':'🌙'; document.getElementById('bTheme').setAttribute('aria-label', scuro?'Tema chiaro':'Tema scuro'); document.getElementById('bTheme').title=document.getElementById('bTheme').getAttribute('aria-label') }
 let temaSalvato = null; try{ temaSalvato = localStorage.getItem('cq-tema') }catch(e){}
